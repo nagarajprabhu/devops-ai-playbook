@@ -27,8 +27,13 @@ resource "aws_eks_cluster" "eks" {
   role_arn = aws_iam_role.eks_cluster_role.arn
   version  = "1.34"
 
+  access_config {
+    authentication_mode                         = "API_AND_CONFIG_MAP"
+    bootstrap_cluster_creator_admin_permissions = true
+  }
+
   vpc_config {
-    subnet_ids = var.subnet_ids
+    subnet_ids              = var.subnet_ids
     endpoint_public_access  = true
     endpoint_private_access = false
   }
@@ -36,6 +41,24 @@ resource "aws_eks_cluster" "eks" {
   depends_on = [
     aws_iam_role_policy_attachment.cluster_policy
   ]
+}
+
+data "aws_caller_identity" "current" {}
+
+resource "aws_eks_access_entry" "terraform" {
+  cluster_name  = aws_eks_cluster.eks.name
+  principal_arn = data.aws_caller_identity.current.arn
+  type          = "STANDARD"
+}
+
+resource "aws_eks_access_policy_association" "terraform_cluster_admin" {
+  cluster_name  = aws_eks_cluster.eks.name
+  principal_arn = aws_eks_access_entry.terraform.principal_arn
+  policy_arn    = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
+
+  access_scope {
+    type = "cluster"
+  }
 }
 
 data "tls_certificate" "eks" {
@@ -86,7 +109,7 @@ resource "aws_iam_role_policy_attachment" "ecr_policy" {
 # Node Group
 
 resource "aws_eks_node_group" "node_group" {
-  cluster_name    = aws_eks_cluster.eks.name 
+  cluster_name    = aws_eks_cluster.eks.name
   node_group_name = var.node_group_name
   node_role_arn   = aws_iam_role.eks_node_role.arn
   subnet_ids      = var.subnet_ids
@@ -106,7 +129,7 @@ resource "aws_eks_node_group" "node_group" {
   }
 
   tags = {
-    Terraform   = "true"
+    Terraform = "true"
   }
 
 
